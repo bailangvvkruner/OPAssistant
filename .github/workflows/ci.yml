@@ -17,105 +17,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-h5:
-    name: Build H5
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '18.20.4'
-
-      - name: Install dependencies
-        run: npm ci --legacy-peer-deps --no-audit --no-fund
-
-      - name: Prepare lime-echart
-        run: |
-          rm -rf uni_modules/lime-echart
-          git clone --depth 1 https://github.com/reorxxx/lime-echart.git uni_modules/lime-echart
-          rm -rf uni_modules/lime-echart/.git
-          mkdir -p uni_modules/lime-echart/static
-          cp node_modules/echarts/dist/echarts.min.js uni_modules/lime-echart/static/echarts.min.js
-
-      - name: Build H5
-        run: npm run build:h5
-
-      - name: Upload H5 artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: opassistant-h5
-          path: dist/build/h5
-          if-no-files-found: error
-
-  e2e:
-    name: E2E visual tests (H5)
-    needs: build-h5
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '18.20.4'
-
-      - name: Install dependencies
-        run: npm ci --legacy-peer-deps --no-audit --no-fund
-
-      - name: Download H5 artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: opassistant-h5
-          path: dist/build/h5
-
-      - name: Prepare WebView assets
-        run: node scripts/prepare-web-assets.js
-
-      - name: Install Chromium fallback (only when Chrome is absent)
-        run: |
-          if [ ! -x /opt/google/chrome/chrome ] && ! command -v google-chrome >/dev/null 2>&1 && ! command -v google-chrome-stable >/dev/null 2>&1; then
-            npx playwright-core install chromium
-          fi
-
-      - name: Run E2E tests
-        run: npm run e2e
-
-      - name: Upload E2E screenshots
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: opassistant-e2e-screenshots
-          path: e2e-artifacts
-          if-no-files-found: warn
-
   build-android:
-    name: Build Android APK (Rust + Tauri)
-    needs: build-h5
+    name: Build Android APK (pure Rust)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Download H5 artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: opassistant-h5
-          path: dist/build/h5
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '18.20.4'
-
-      - name: Install dependencies
-        run: npm ci --legacy-peer-deps --no-audit --no-fund
-
-      - name: Prepare WebView assets
-        run: node scripts/prepare-web-assets.js
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -126,7 +33,7 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: 'platforms;android-37.0 platforms;android-36 build-tools;37.0.0 build-tools;36.0.0 platform-tools ndk;27.0.12077973'
+          packages: 'platforms;android-34 build-tools;34.0.0 platform-tools ndk;27.1.12297006'
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
@@ -136,41 +43,50 @@ jobs:
       - name: Cache Rust
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: 'src-tauri -> target'
+          workspaces: 'rust-app -> target'
+
+      - name: Install cargo-apk2
+        run: cargo install cargo-apk2 --version 1.7.0 --locked
 
       - name: Configure Android NDK
         run: |
-          NDK_DIR="$ANDROID_HOME/ndk/27.0.12077973"
-          echo "NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
+          set -e
+          NDK_DIR="$ANDROID_HOME/ndk/27.1.12297006"
+          if [ ! -d "$NDK_DIR" ]; then
+            NDK_DIR="$(dirname "$(find "$ANDROID_HOME/ndk" -maxdepth 2 -name source.properties | sort | tail -1)")"
+          fi
           echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
-
-      - name: Initialize Tauri Android project
-        run: npx tauri android init --ci --skip-targets-install
+          echo "ANDROID_NDK_ROOT=$NDK_DIR" >> "$GITHUB_ENV"
+          echo "Using NDK: $NDK_DIR"
 
       - name: Configure release signing
         run: |
           set -e
-          keytool -genkeypair -v -keystore "$GITHUB_WORKSPACE/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=OPAssistant,O=bailangvvkruner,C=CN"
-          node scripts/configure-tauri-android.js
+          keytool -genkeypair -v \
+            -keystore "$GITHUB_WORKSPACE/rust-app/debug.keystore" \
+            -storepass android -alias androiddebugkey -keypass android \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=OPAssistant,O=bailangvvkruner,C=CN"
 
-      - name: Build Tauri Android APK
-        run: npx tauri android build --apk --ci --target aarch64
-
-      - name: Collect APK
+      - name: Build pure Rust Android APK
         run: |
           set -e
-          APK="$(find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' -type f | sort | tail -1)"
-          if [ -z "$APK" ]; then
-            echo "APK not found"
-            find src-tauri/gen/android/app/build/outputs -maxdepth 4 -type f || true
-            exit 1
-          fi
-          cp "$APK" OPAssistant-android.apk
+          cd rust-app
+          CARGO_APK_RELEASE_KEYSTORE="$GITHUB_WORKSPACE/rust-app/debug.keystore" \
+          CARGO_APK_RELEASE_KEYSTORE_PASSWORD=android \
+          cargo apk2 build --release --target aarch64-linux-android
+          cp target/release/apk/OPAssistant.apk "$GITHUB_WORKSPACE/OPAssistant-android.apk"
+
+      - name: Verify APK
+        run: |
+          set -e
           BT="$ANDROID_HOME/build-tools/34.0.0"
           if [ ! -x "$BT/apksigner" ]; then
             BT="$(dirname "$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)")"
           fi
           "$BT/apksigner" verify --verbose --print-certs OPAssistant-android.apk
+          "$BT/aapt2" dump badging OPAssistant-android.apk | head -20
+          sha256sum OPAssistant-android.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -179,100 +95,15 @@ jobs:
           path: OPAssistant-android.apk
           if-no-files-found: error
 
-  build-ios:
-    name: Build iOS unsigned IPA
-    needs: build-h5
-    continue-on-error: true
-    runs-on: macos-15-intel
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '18.20.4'
-
-      - name: Install dependencies
-        run: npm ci --legacy-peer-deps --no-audit --no-fund
-
-      - name: Download H5 artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: opassistant-h5
-          path: dist/build/h5
-
-      - name: Ensure CocoaPods
-        run: command -v pod >/dev/null || brew install cocoapods
-
-      - name: Add iOS platform
-        run: npx cap add ios
-
-      - name: Configure Info.plist
-        run: |
-          PLIST=ios/App/App/Info.plist
-          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName OPAssistant" "$PLIST" || /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string OPAssistant" "$PLIST"
-          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString 1.1.0" "$PLIST" || true
-          /usr/libexec/PlistBuddy -c "Delete :NSLocalNetworkUsageDescription" "$PLIST" 2>/dev/null || true
-          /usr/libexec/PlistBuddy -c "Add :NSLocalNetworkUsageDescription string Used to connect to and manage OpenWrt routers on the local network" "$PLIST"
-          /usr/libexec/PlistBuddy -c "Delete :NSAppTransportSecurity" "$PLIST" 2>/dev/null || true
-          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" "$PLIST"
-          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoads bool true" "$PLIST"
-          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" "$PLIST"
-
-      - name: Sync Capacitor iOS
-        run: npx cap sync ios
-
-      - name: Set app icon
-        run: |
-          if [ -f static/logo.png ]; then
-            sips -z 1024 1024 static/logo.png --out ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png || true
-          fi
-
-      - name: Build unsigned app
-        run: |
-          xcodebuild \
-            -workspace ios/App/App.xcworkspace \
-            -scheme App \
-            -configuration Release \
-            -sdk iphoneos \
-            -derivedDataPath build \
-            CODE_SIGN_IDENTITY="" \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGNING_ALLOWED=NO \
-            build
-
-      - name: Package unsigned IPA
-        run: |
-          mkdir -p build/ipa/Payload
-          cp -r build/Build/Products/Release-iphoneos/App.app build/ipa/Payload/OPAssistant.app
-          cd build/ipa
-          zip -qry OPAssistant-unsigned.ipa Payload
-
-      - name: Upload IPA artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: opassistant-ios-unsigned
-          path: build/ipa/OPAssistant-unsigned.ipa
-          if-no-files-found: error
-
   release:
     name: Publish GitHub Release
     if: startsWith(github.ref, 'refs/tags/v')
     needs:
-      - build-h5
-      - e2e
       - build-android
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - name: Download H5 artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: opassistant-h5
-          path: release/h5
-
       - name: Download Android artifact
         uses: actions/download-artifact@v4
         with:
@@ -283,8 +114,8 @@ jobs:
         run: |
           set -e
           VERSION="${GITHUB_REF_NAME}"
-          (cd release/h5 && zip -qry "../OPAssistant-${VERSION}-h5.zip" .)
           mv release/android/OPAssistant-android.apk "release/OPAssistant-${VERSION}-android.apk"
+          (cd release && sha256sum "OPAssistant-${VERSION}-android.apk" > "OPAssistant-${VERSION}-android.apk.sha256")
 
       - name: Create or update GitHub Release
         env:
@@ -294,6 +125,7 @@ jobs:
           VERSION="${GITHUB_REF_NAME}"
           REPO="${{ github.repository }}"
           if gh release view "$VERSION" -R "$REPO" >/dev/null 2>&1; then
+            gh release delete-asset "$VERSION" "OPAssistant-${VERSION}-h5.zip" -R "$REPO" --yes || true
             gh release delete-asset "$VERSION" "OPAssistant-${VERSION}-android-debug.apk" -R "$REPO" --yes || true
             gh release upload "$VERSION" release/OPAssistant-* -R "$REPO" --clobber
           else

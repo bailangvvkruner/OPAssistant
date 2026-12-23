@@ -10,3 +10,5 @@ src-tauri/gen/
 src-tauri/target/
 
 e2e-artifacts/
+
+/rust-app/target/
