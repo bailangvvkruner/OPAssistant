@@ -4,17 +4,18 @@
   "private": true,
   "scripts": {
     "build:h5": "UNI_INPUT_DIR=. UNI_PLATFORM=h5 NODE_ENV=production NODE_OPTIONS=--openssl-legacy-provider vue-cli-service uni-build",
-    "build:app": "UNI_INPUT_DIR=. UNI_PLATFORM=app NODE_ENV=production NODE_OPTIONS=--openssl-legacy-provider vue-cli-service uni-build"
+    "build:app": "UNI_INPUT_DIR=. UNI_PLATFORM=app-plus NODE_ENV=production NODE_OPTIONS=--openssl-legacy-provider vue-cli-service uni-build"
   },
   "dependencies": {
     "@capacitor/core": "^6.1.2",
     "@capacitor/ios": "^6.1.2",
+    "@dcloudio/uni-app-plus": "2.0.2-4020920240930001",
     "@dcloudio/uni-h5": "^2.0.2-4020920240930001",
     "@dcloudio/uni-helper-json": "*",
+    "@dcloudio/uni-mp-weixin": "2.0.2-4020920240930001",
     "echarts": "^5.6.0",
     "vue": "^2.6.14",
-    "vue-i18n": "^8.28.2",
-    "@capacitor/android": "^6.1.2"
+    "vue-i18n": "^8.28.2"
   },
   "devDependencies": {
     "@babel/plugin-proposal-nullish-coalescing-operator": "^7.18.6",
@@ -33,6 +34,7 @@
     "@dcloudio/webpack-uni-pages-loader": "^2.0.2-4020920240930001",
     "@vue/cli-plugin-babel": "~4.5.19",
     "@vue/cli-service": "~4.5.19",
+    "adm-zip": "^0.6.1",
     "autoprefixer": "^9.8.8",
     "postcss-comment": "^2.0.0",
     "postcss-import": "12.0.1",

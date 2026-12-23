@@ -51,8 +51,7 @@ jobs:
           if-no-files-found: error
 
   build-android:
-    name: Build Android APK (debug)
-    needs: build-h5
+    name: Build Android APK (native uni-app shell)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -66,11 +65,22 @@ jobs:
       - name: Install dependencies
         run: npm ci --legacy-peer-deps --no-audit --no-fund
 
-      - name: Download H5 artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: opassistant-h5
-          path: dist/build/h5
+      - name: Prepare lime-echart
+        run: |
+          rm -rf uni_modules/lime-echart
+          git clone --depth 1 https://github.com/reorxxx/lime-echart.git uni_modules/lime-echart
+          rm -rf uni_modules/lime-echart/.git
+          mkdir -p uni_modules/lime-echart/static
+          cp node_modules/echarts/dist/echarts.min.js uni_modules/lime-echart/static/echarts.min.js
+
+      - name: Build native app resources
+        run: npm run build:app
+
+      - name: Download official APK shell
+        run: curl -fL --retry 3 -o official-base.apk https://www.openappfilter.com/assets/app/OPAssistant1.1.0.apk
+
+      - name: Patch app resources into native APK
+        run: node scripts/patch-native-apk.js official-base.apk dist/build/app-plus patched-unsigned.apk
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -81,35 +91,20 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: 'platforms;android-34 build-tools;34.0.0 platform-tools'
+          packages: 'build-tools;34.0.0 platform-tools'
 
-      - name: Add Android platform
-        run: npx cap add android
-
-      - name: Allow cleartext HTTP and INTERNET permission
+      - name: Align and sign APK
         run: |
-          MANIFEST=android/app/src/main/AndroidManifest.xml
-          if ! grep -q 'android.permission.INTERNET' "$MANIFEST"; then
-            sed -i '/<application/i\    <uses-permission android:name="android.permission.INTERNET" />' "$MANIFEST"
-          fi
-          if ! grep -q 'android:usesCleartextTraffic' "$MANIFEST"; then
-            sed -i 's/<application /<application android:usesCleartextTraffic="true" /' "$MANIFEST"
-          fi
-
-      - name: Sync Capacitor Android
-        run: npx cap sync android
-
-      - name: Build debug APK
-        run: |
-          chmod +x android/gradlew
-          cd android
-          ./gradlew assembleDebug --no-daemon
+          keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          zipalign -f -p 4 patched-unsigned.apk aligned.apk
+          apksigner sign --ks debug.keystore --ks-pass pass:android --key-pass pass:android --out OPAssistant-android.apk aligned.apk
+          apksigner verify --verbose --print-certs OPAssistant-android.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: opassistant-android-debug
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: opassistant-android-apk
+          path: OPAssistant-android.apk
           if-no-files-found: error
 
   build-ios:
@@ -208,7 +203,7 @@ jobs:
       - name: Download Android artifact
         uses: actions/download-artifact@v4
         with:
-          name: opassistant-android-debug
+          name: opassistant-android-apk
           path: release/android
 
       - name: Download iOS artifact
@@ -222,7 +217,7 @@ jobs:
           set -e
           VERSION="${GITHUB_REF_NAME}"
           (cd release/h5 && zip -qry "../OPAssistant-${VERSION}-h5.zip" .)
-          mv release/android/app-debug.apk "release/OPAssistant-${VERSION}-android-debug.apk"
+          mv release/android/OPAssistant-android.apk "release/OPAssistant-${VERSION}-android.apk"
           mv release/ios/OPAssistant-unsigned.ipa "release/OPAssistant-${VERSION}-ios-unsigned.ipa"
 
       - name: Create or update GitHub Release
