@@ -51,36 +51,26 @@ jobs:
           if-no-files-found: error
 
   build-android:
-    name: Build Android APK (native uni-app shell)
+    name: Build Android APK (independent native WebView)
+    needs: build-h5
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Download H5 artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: opassistant-h5
+          path: dist/build/h5
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '18.20.4'
 
-      - name: Install dependencies
-        run: npm ci --legacy-peer-deps --no-audit --no-fund
-
-      - name: Prepare lime-echart
-        run: |
-          rm -rf uni_modules/lime-echart
-          git clone --depth 1 https://github.com/reorxxx/lime-echart.git uni_modules/lime-echart
-          rm -rf uni_modules/lime-echart/.git
-          mkdir -p uni_modules/lime-echart/static
-          cp node_modules/echarts/dist/echarts.min.js uni_modules/lime-echart/static/echarts.min.js
-
-      - name: Build native app resources
-        run: npm run build:app
-
-      - name: Download official APK shell
-        run: curl -fL --retry 3 -o official-base.apk https://www.openappfilter.com/assets/app/OPAssistant1.1.0.apk
-
-      - name: Patch app resources into native APK
-        run: node scripts/patch-native-apk.js official-base.apk dist/build/app-plus patched-unsigned.apk
+      - name: Prepare WebView assets
+        run: node scripts/prepare-web-assets.js
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -91,7 +81,15 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: 'build-tools;34.0.0 platform-tools'
+          packages: 'platforms;android-34 build-tools;34.0.0 platform-tools'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.2.1'
+
+      - name: Build native APK
+        run: gradle -p native-android assembleRelease --no-daemon
 
       - name: Align and sign APK
         run: |
@@ -101,8 +99,8 @@ jobs:
             BT="$(dirname "$(find "$ANDROID_HOME/build-tools" -name zipalign -type f | sort -V | tail -1)")"
           fi
           export PATH="$BT:$JAVA_HOME/bin:$PATH"
-          keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-          zipalign -f -p 4 patched-unsigned.apk aligned.apk
+          keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=OPAssistant,O=bailangvvkruner,C=CN"
+          zipalign -f -p 4 native-android/app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
           apksigner sign --ks debug.keystore --ks-pass pass:android --key-pass pass:android --out OPAssistant-android.apk aligned.apk
           apksigner verify --verbose --print-certs OPAssistant-android.apk
 

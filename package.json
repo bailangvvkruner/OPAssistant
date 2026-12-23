@@ -3,16 +3,13 @@
   "version": "1.1.0",
   "private": true,
   "scripts": {
-    "build:h5": "UNI_INPUT_DIR=. UNI_PLATFORM=h5 NODE_ENV=production NODE_OPTIONS=--openssl-legacy-provider vue-cli-service uni-build",
-    "build:app": "UNI_INPUT_DIR=. UNI_PLATFORM=app-plus NODE_ENV=production NODE_OPTIONS=--openssl-legacy-provider vue-cli-service uni-build"
+    "build:h5": "UNI_INPUT_DIR=. UNI_PLATFORM=h5 NODE_ENV=production NODE_OPTIONS=--openssl-legacy-provider vue-cli-service uni-build"
   },
   "dependencies": {
     "@capacitor/core": "^6.1.2",
     "@capacitor/ios": "^6.1.2",
-    "@dcloudio/uni-app-plus": "2.0.2-4020920240930001",
     "@dcloudio/uni-h5": "^2.0.2-4020920240930001",
     "@dcloudio/uni-helper-json": "*",
-    "@dcloudio/uni-mp-weixin": "2.0.2-4020920240930001",
     "echarts": "^5.6.0",
     "vue": "^2.6.14",
     "vue-i18n": "^8.28.2"
