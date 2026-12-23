@@ -32,9 +32,10 @@ jobs:
 
       - name: Prepare lime-echart
         run: |
-          mkdir -p uni_modules/lime-echart/static
+          rm -rf uni_modules/lime-echart
           git clone --depth 1 https://github.com/reorxxx/lime-echart.git uni_modules/lime-echart
           rm -rf uni_modules/lime-echart/.git
+          mkdir -p uni_modules/lime-echart/static
           cp node_modules/echarts/dist/echarts.min.js uni_modules/lime-echart/static/echarts.min.js
 
       - name: Build H5
