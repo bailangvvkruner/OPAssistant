@@ -41,6 +41,24 @@ pub struct DeviceForm {
     pub use_https: bool,
 }
 
+impl DeviceForm {
+    /// Toggle HTTPS and move the standard plain/secure port with it.
+    /// Custom ports entered by the user are preserved.
+    pub fn set_use_https(&mut self, enabled: bool) {
+        if self.use_https == enabled {
+            return;
+        }
+        self.use_https = enabled;
+        if enabled {
+            if self.port.trim().is_empty() || self.port.trim() == "80" {
+                self.port = "443".to_string();
+            }
+        } else if self.port.trim() == "443" {
+            self.port = "80".to_string();
+        }
+    }
+}
+
 impl Default for DeviceForm {
     fn default() -> Self {
         Self {
@@ -926,6 +944,14 @@ impl OpApp {
             FormField::Name => modal.form.name = clean,
         }
         modal.error.clear();
+    }
+
+    pub fn toggle_device_https(&mut self) {
+        if let Modal::DeviceForm(ref mut modal) = self.modal {
+            let enabled = !modal.form.use_https;
+            modal.form.set_use_https(enabled);
+            modal.error.clear();
+        }
     }
 
     pub fn add_form_char(&mut self, ch: char) {

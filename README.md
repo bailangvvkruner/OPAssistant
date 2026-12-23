@@ -20,7 +20,7 @@ OPAssistant is a native Android app for managing OpenWrt routers. This fork ship
 
 - **Native Android UI** written in Rust with `egui` / `eframe` (wgpu renderer, `android-activity` NativeActivity). Single arm64 APK, ~7–8 MB, no JavaScript runtime.
 - **OpenWrt ubus JSON-RPC** client over HTTP/HTTPS (`reqwest` + rustls). Supports IPv4, IPv6 literals, link-local IPv6 zone IDs (`fe80::1%wlan0` → `fe80::1%25wlan0`), bracket formatting for URLs, and custom ports.
-- **Device list**: add / edit / delete routers, save multiple devices locally, connect with login and timeout handling.
+- **Device list**: add / edit / delete routers, save multiple devices locally, connect with login and timeout handling; enabling HTTPS switches the standard port from 80 to 443 (and back when disabled; custom ports are preserved).
 - **Home dashboard**: device info, firmware/kernel/architecture/target/uptime, live traffic chart, CPU/memory/temperature/connections/disk/online users, WAN/LAN/gateway/DNS, network ports with port-detail modal.
 - **Statistics**: per-interface bandwidth and system load (1/5/15 min) charts with averages/peaks.
 - **Clients**: user list with speed/status/usage, user detail modal, wireless clients.

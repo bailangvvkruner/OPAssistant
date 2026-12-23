@@ -318,7 +318,7 @@ impl OpApp {
                         "Port",
                         FormField::Port,
                         &form.form.port,
-                        "80",
+                        if form.form.use_https { "443" } else { "80" },
                         form.active_field == Some(FormField::Port),
                         false,
                     ) {
@@ -365,10 +365,7 @@ impl OpApp {
             "Encrypt the ubus connection (port 443)",
             form.form.use_https,
         ) {
-            if let Modal::DeviceForm(ref mut dm) = self.modal {
-                dm.form.use_https = !dm.form.use_https;
-                dm.error.clear();
-            }
+            self.toggle_device_https();
         }
 
         if let Some(field) = focus {
