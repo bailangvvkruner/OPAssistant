@@ -24,7 +24,9 @@
 
         "distribute" : {
             "android" : {
+                "usesCleartextTraffic" : true,
                 "permissions" : [
+                    "<uses-permission android:name=\"android.permission.INTERNET\"/>",
                     "<uses-permission android:name=\"android.permission.ACCESS_WIFI_STATE\"/>",
                     "<uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\"/>"
                 ],
@@ -32,7 +34,15 @@
             },
             "ios" : {
                 "dSYMs" : false,
-                "idfa" : false
+                "idfa" : false,
+                "privacyDescription" : {
+                    "NSLocalNetworkUsageDescription" : "Used to connect to and manage OpenWrt routers on the local network"
+                },
+                "plistcmds" : [
+                    "Add :NSAppTransportSecurity dict",
+                    "Add :NSAppTransportSecurity:NSAllowsArbitraryLoads bool true",
+                    "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true"
+                ]
             },
             "sdkConfigs" : {},
             "icons" : {

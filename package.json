@@ -1,5 +1,43 @@
 {
+  "name": "opassistant",
+  "version": "1.1.0",
+  "private": true,
+  "scripts": {
+    "build:h5": "UNI_INPUT_DIR=. UNI_PLATFORM=h5 NODE_ENV=production NODE_OPTIONS=--openssl-legacy-provider vue-cli-service uni-build",
+    "build:app": "UNI_INPUT_DIR=. UNI_PLATFORM=app NODE_ENV=production NODE_OPTIONS=--openssl-legacy-provider vue-cli-service uni-build"
+  },
   "dependencies": {
-    "echarts": "^5.6.0"
+    "@capacitor/core": "^6.1.2",
+    "@capacitor/ios": "^6.1.2",
+    "@dcloudio/uni-h5": "^2.0.2-4020920240930001",
+    "@dcloudio/uni-helper-json": "*",
+    "echarts": "^5.6.0",
+    "vue": "^2.6.14",
+    "vue-i18n": "^8.28.2",
+    "@capacitor/android": "^6.1.2"
+  },
+  "devDependencies": {
+    "@babel/plugin-proposal-nullish-coalescing-operator": "^7.18.6",
+    "@babel/plugin-proposal-optional-chaining": "^7.21.0",
+    "@capacitor/cli": "^6.1.2",
+    "@dcloudio/uni-cli-i18n": "^2.0.2-4020920240930001",
+    "@dcloudio/uni-cli-shared": "^2.0.2-4020920240930001",
+    "@dcloudio/uni-i18n": "^2.0.2-4020920240930001",
+    "@dcloudio/uni-migration": "^2.0.2-4020920240930001",
+    "@dcloudio/uni-stat": "^2.0.2-4020920240930001",
+    "@dcloudio/uni-template-compiler": "^2.0.2-4020920240930001",
+    "@dcloudio/vue-cli-plugin-hbuilderx": "^2.0.2-4020920240930001",
+    "@dcloudio/vue-cli-plugin-uni": "^2.0.2-4020920240930001",
+    "@dcloudio/vue-cli-plugin-uni-optimize": "^2.0.2-4020920240930001",
+    "@dcloudio/webpack-uni-mp-loader": "^2.0.2-4020920240930001",
+    "@dcloudio/webpack-uni-pages-loader": "^2.0.2-4020920240930001",
+    "@vue/cli-plugin-babel": "~4.5.19",
+    "@vue/cli-service": "~4.5.19",
+    "autoprefixer": "^9.8.8",
+    "postcss-comment": "^2.0.0",
+    "postcss-import": "12.0.1",
+    "sass": "1.69.5",
+    "sass-loader": "^10.5.2",
+    "vue-template-compiler": "^2.6.14"
   }
 }

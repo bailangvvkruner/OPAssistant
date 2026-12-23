@@ -1,0 +1,8 @@
+node_modules/
+dist/
+unpackage/
+uni_modules/lime-echart/
+.idea/
+.DS_Store
+android/
+ios/

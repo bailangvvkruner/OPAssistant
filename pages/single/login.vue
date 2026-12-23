@@ -76,7 +76,8 @@
 			// #ifdef H5
 			const loc = window.location
 			this.useHttps = loc.protocol === 'https:'
-			this.ip = loc.hostname
+			// location.hostname returns bracketed IPv6 (e.g. [240e::1]) in some browsers.
+			this.ip = DeviceManager.normalizeHost(loc.hostname)
 			this.port = loc.port || (this.useHttps ? '443' : '80')
 			this.displayHost = loc.hostname + (loc.port ? ':' + loc.port : '')
 			this.luciUrl = loc.origin + '/cgi-bin/luci'

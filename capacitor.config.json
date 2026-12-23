@@ -1,0 +1,16 @@
+{
+  "appId": "com.bailangvvkruner.opassistant",
+  "appName": "OPAssistant",
+  "webDir": "dist/build/h5",
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": true
+    }
+  },
+  "ios": {
+    "contentInset": "never"
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}

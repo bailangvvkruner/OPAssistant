@@ -13,6 +13,8 @@ const ERROR_CODES = {
 }
 
 class DeviceManager {
+	static REQUEST_TIMEOUT = 8000
+
 	/**
 	 * Get device list
 	 */
@@ -196,16 +198,35 @@ class DeviceManager {
 	}
 	
 
-	static isIPv6(host) {
-		return host.includes(':') && (host.split(':').length - 1) >= 2
+	static normalizeHost(host) {
+		if (host === undefined || host === null) return ''
+		let normalized = String(host).trim()
+		// Allow users to paste bracketed IPv6 literals (e.g. [240e::1]).
+		if (normalized.startsWith('[') && normalized.endsWith(']')) {
+			normalized = normalized.slice(1, -1)
+		}
+		return normalized
 	}
-	
+
+	static isIPv6(host) {
+		const normalized = this.normalizeHost(host)
+		return normalized.includes(':') && (normalized.split(':').length - 1) >= 2
+	}
 
 	static formatHostForUrl(host) {
-		if (this.isIPv6(host)) {
-			return `[${host}]`
+		let normalized = this.normalizeHost(host)
+		if (!this.isIPv6(normalized)) {
+			return normalized
 		}
-		return host
+		// RFC 6874: a zone identifier in an IPv6 URL must encode '%' as '%25'.
+		const zoneIndex = normalized.indexOf('%')
+		if (zoneIndex >= 0) {
+			const address = normalized.slice(0, zoneIndex)
+			let zone = normalized.slice(zoneIndex + 1)
+			if (zone.startsWith('25')) zone = zone.slice(2)
+			normalized = `${address}%25${zone}`
+		}
+		return `[${normalized}]`
 	}
 
 	static loginDevice(device, callback) {
@@ -248,7 +269,7 @@ class DeviceManager {
 			sslVerify: false,
 			method: 'POST',
 			data: data,
-			timeout: 3000,
+			timeout: this.REQUEST_TIMEOUT,
 			success: (res) => {
 				console.log(`[DeviceManager]222 Login response status code: ${res.statusCode}`)
 				console.log(`[DeviceManager] Login response data:`, JSON.stringify(res.data, null, 2))
@@ -423,7 +444,7 @@ class DeviceManager {
 	sslVerify: false,
 					method: options.method || 'GET',
 					data: options.data || {},
-					timeout: 3000,
+					timeout: options.timeout || this.REQUEST_TIMEOUT,
 					header: {
 						'Cookie': cookieString,
 						'x-uniauth': 'true',
@@ -489,7 +510,7 @@ class DeviceManager {
 			method: 'POST',
 			header: { 'x-uniauth': 'true', 'Content-Type': 'application/json;charset=UTF-8' },
 			sslVerify: false,
-			timeout: 5000,
+			timeout: this.REQUEST_TIMEOUT,
 			data: {
 				jsonrpc: '2.0', id: 1, method: 'call',
 				params: ['00000000000000000000000000000000', 'session', 'login', { username, password }]

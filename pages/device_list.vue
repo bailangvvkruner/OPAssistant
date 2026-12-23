@@ -260,15 +260,19 @@
 			
 		
 			validateIP(host) {
-				// 长度限制：不超过64个字符
-				if (!host || host.length === 0 || host.length > 64) {
+				const normalized = DeviceManager.normalizeHost(host)
+				// 长度限制：不超过64个字符（覆盖完整 IPv6 及 zone id）
+				if (!normalized || normalized.length > 64) {
 					return false
 				}
-				
-				// 允许的字符：字母、数字、点号、冒号、连字符
-				// 这些字符涵盖了IPv4、IPv6和域名的所有有效字符
-				const allowedCharsRegex = /^[a-zA-Z0-9.:-]+$/
-				return allowedCharsRegex.test(host)
+
+				if (DeviceManager.isIPv6(normalized)) {
+					// IPv6 字面量，允许可选的 %zone 作用域
+					return /^[0-9a-fA-F:.]+(%[a-zA-Z0-9_.-]+)?$/.test(normalized)
+				}
+
+				// IPv4 或域名
+				return /^[a-zA-Z0-9.-]+$/.test(normalized)
 			},
 			
 			
@@ -311,6 +315,7 @@
 			
 	
 			saveDevice() {
+				this.deviceForm.ip = DeviceManager.normalizeHost(this.deviceForm.ip)
 			
 				if (!this.deviceForm.ip) {
 					uni.showToast({
@@ -481,7 +486,7 @@
 						'Content-Type': 'application/json',
 						'x-uniauth': 'true'
 					},
-					timeout: 3000,
+					timeout: DeviceManager.REQUEST_TIMEOUT,
 					success: (res) => {
 						console.log("checkSessionValidity session检查响应:", JSON.stringify(res))
 						
