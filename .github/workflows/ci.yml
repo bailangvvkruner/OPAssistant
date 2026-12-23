@@ -228,6 +228,7 @@ jobs:
           VERSION="${GITHUB_REF_NAME}"
           REPO="${{ github.repository }}"
           if gh release view "$VERSION" -R "$REPO" >/dev/null 2>&1; then
+            gh release delete-asset "$VERSION" "OPAssistant-${VERSION}-android-debug.apk" -R "$REPO" --yes || true
             gh release upload "$VERSION" release/OPAssistant-* -R "$REPO" --clobber
           else
             gh release create "$VERSION" release/OPAssistant-* -R "$REPO" \
