@@ -95,6 +95,12 @@ jobs:
 
       - name: Align and sign APK
         run: |
+          set -e
+          BT="$ANDROID_HOME/build-tools/34.0.0"
+          if [ ! -x "$BT/zipalign" ]; then
+            BT="$(dirname "$(find "$ANDROID_HOME/build-tools" -name zipalign -type f | sort -V | tail -1)")"
+          fi
+          export PATH="$BT:$JAVA_HOME/bin:$PATH"
           keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           zipalign -f -p 4 patched-unsigned.apk aligned.apk
           apksigner sign --ks debug.keystore --ks-pass pass:android --key-pass pass:android --out OPAssistant-android.apk aligned.apk
