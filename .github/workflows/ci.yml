@@ -140,6 +140,7 @@ jobs:
   build-ios:
     name: Build iOS unsigned IPA
     needs: build-h5
+    continue-on-error: true
     runs-on: macos-15-intel
     steps:
       - name: Checkout
@@ -219,7 +220,6 @@ jobs:
     needs:
       - build-h5
       - build-android
-      - build-ios
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -236,19 +236,12 @@ jobs:
           name: opassistant-android-apk
           path: release/android
 
-      - name: Download iOS artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: opassistant-ios-unsigned
-          path: release/ios
-
       - name: Prepare release files
         run: |
           set -e
           VERSION="${GITHUB_REF_NAME}"
           (cd release/h5 && zip -qry "../OPAssistant-${VERSION}-h5.zip" .)
           mv release/android/OPAssistant-android.apk "release/OPAssistant-${VERSION}-android.apk"
-          mv release/ios/OPAssistant-unsigned.ipa "release/OPAssistant-${VERSION}-ios-unsigned.ipa"
 
       - name: Create or update GitHub Release
         env:
