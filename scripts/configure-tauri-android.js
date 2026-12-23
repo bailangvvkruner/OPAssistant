@@ -18,6 +18,7 @@ fs.writeFileSync(
 )
 
 let s = fs.readFileSync(gradleFile, 'utf8')
+s = s.replace('manifestPlaceholders["usesCleartextTraffic"] = "false"', 'manifestPlaceholders["usesCleartextTraffic"] = "true"')
 let imports = ''
 if (!s.includes('import java.io.FileInputStream')) imports += 'import java.io.FileInputStream\n'
 if (!s.includes('import java.util.Properties')) imports += 'import java.util.Properties\n'

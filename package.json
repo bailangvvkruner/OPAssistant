@@ -3,7 +3,8 @@
   "version": "1.1.0",
   "private": true,
   "scripts": {
-    "build:h5": "UNI_INPUT_DIR=. UNI_PLATFORM=h5 NODE_ENV=production NODE_OPTIONS=--openssl-legacy-provider vue-cli-service uni-build"
+    "build:h5": "UNI_INPUT_DIR=. UNI_PLATFORM=h5 NODE_ENV=production NODE_OPTIONS=--openssl-legacy-provider vue-cli-service uni-build",
+    "tauri": "tauri"
   },
   "dependencies": {
     "@capacitor/core": "^6.1.2",
