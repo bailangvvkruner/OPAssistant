@@ -3,20 +3,16 @@ const fs = require('fs')
 const path = require('path')
 
 const root = path.resolve(__dirname, '..')
-const src = path.join(root, 'dist', 'build', 'h5')
-const dest = path.join(root, 'native-android', 'app', 'src', 'main', 'assets', 'www')
+const dist = path.join(root, 'dist', 'build', 'h5')
 
-if (!fs.existsSync(path.join(src, 'index.html'))) {
+if (!fs.existsSync(path.join(dist, 'index.html'))) {
   console.error('H5 build not found at dist/build/h5. Run npm run build:h5 first.')
   process.exit(1)
 }
 
-fs.rmSync(dest, { recursive: true, force: true })
-fs.mkdirSync(dest, { recursive: true })
-fs.cpSync(src, dest, { recursive: true })
-fs.copyFileSync(path.join(root, 'scripts', 'native-bridge.js'), path.join(dest, 'native-bridge.js'))
+fs.copyFileSync(path.join(root, 'scripts', 'native-bridge.js'), path.join(dist, 'native-bridge.js'))
 
-const indexPath = path.join(dest, 'index.html')
+const indexPath = path.join(dist, 'index.html')
 let html = fs.readFileSync(indexPath, 'utf8')
 if (!html.includes('/native-bridge.js')) {
   if (/<head[^>]*>/i.test(html)) {
@@ -27,4 +23,4 @@ if (!html.includes('/native-bridge.js')) {
   fs.writeFileSync(indexPath, html)
 }
 
-console.log('Prepared native WebView assets in', dest)
+console.log('Prepared Tauri web assets in', dist)

@@ -29,6 +29,7 @@
     "@dcloudio/vue-cli-plugin-uni-optimize": "^2.0.2-4020920240930001",
     "@dcloudio/webpack-uni-mp-loader": "^2.0.2-4020920240930001",
     "@dcloudio/webpack-uni-pages-loader": "^2.0.2-4020920240930001",
+    "@tauri-apps/cli": "^2.13.1",
     "@vue/cli-plugin-babel": "~4.5.19",
     "@vue/cli-service": "~4.5.19",
     "adm-zip": "^0.6.1",

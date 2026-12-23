@@ -1,33 +1,45 @@
 (function () {
-  var bridge = typeof window !== 'undefined' ? window.AndroidBridge : null;
+  if (typeof window === 'undefined') return;
 
-  // Minimal plus runtime shim used by the source app for external links.
-  if (typeof window !== 'undefined') {
-    window.plus = window.plus || {};
-    window.plus.runtime = window.plus.runtime || {};
-    if (!window.plus.runtime.openURL) {
-      window.plus.runtime.openURL = function (url) {
-        var target = String(url);
-        if (bridge && bridge.openUrl) {
-          bridge.openUrl(target);
-        } else {
-          window.open(target, '_blank');
-        }
-      };
+  function tauriInvoke(command, args) {
+    if (window.__TAURI_INTERNALS__ && typeof window.__TAURI_INTERNALS__.invoke === 'function') {
+      return window.__TAURI_INTERNALS__.invoke(command, args);
     }
-    window.plus.os = window.plus.os || { name: 'Android' };
+    if (window.__TAURI__ && window.__TAURI__.core && typeof window.__TAURI__.core.invoke === 'function') {
+      return window.__TAURI__.core.invoke(command, args);
+    }
+    return Promise.reject(new Error('Tauri bridge unavailable'));
   }
 
-  if (!bridge || !bridge.request) {
+  function hasTauri() {
+    return !!(
+      (window.__TAURI_INTERNALS__ && typeof window.__TAURI_INTERNALS__.invoke === 'function') ||
+      (window.__TAURI__ && window.__TAURI__.core && typeof window.__TAURI__.core.invoke === 'function')
+    );
+  }
+
+  // Minimal plus runtime shim used by the source app for external links.
+  window.plus = window.plus || {};
+  window.plus.runtime = window.plus.runtime || {};
+  if (!window.plus.runtime.openURL) {
+    window.plus.runtime.openURL = function (url) {
+      var target = String(url);
+      tauriInvoke('open_url', { url: target }).catch(function () {
+        window.open(target, '_blank');
+      });
+    };
+  }
+  window.plus.os = window.plus.os || { name: 'Android' };
+
+  if (!hasTauri()) {
     return;
   }
 
-  // Replace XMLHttpRequest with a bridge-backed implementation so H5 builds can
-  // reach the router directly without CORS restrictions and with self-signed
-  // HTTPS support. This is the API uni.request() uses on H5.
+  // Route XMLHttpRequest (used by uni.request on H5) through the Rust backend so
+  // requests to routers are not blocked by CORS and invalid HTTPS certificates
+  // can be accepted.
   var pending = Object.create(null);
   var sequence = 0;
-  var listeners = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
 
   function base64ToBytes(base64) {
     var binary = atob(base64 || '');
@@ -166,8 +178,9 @@
       throw new Error('InvalidStateError: XMLHttpRequest is not opened');
     }
     if (this._aborted) return;
-    this._id = 'x' + (++sequence) + '_' + Date.now();
-    pending[this._id] = this;
+    var id = 'x' + (++sequence) + '_' + Date.now();
+    this._id = id;
+    pending[id] = this;
     this.readyState = 2;
     this._fire('readystatechange');
     this.readyState = 3;
@@ -178,55 +191,38 @@
       payload = typeof body === 'string' ? body : String(body);
     }
     var timeout = this.timeout && this.timeout > 0 ? Math.floor(this.timeout) : 30000;
-    try {
-      bridge.request(
-        this._id,
-        this._method,
-        this._url,
-        JSON.stringify(this._headers),
-        payload,
-        timeout
-      );
-    } catch (e) {
-      delete pending[this._id];
-      this.readyState = 4;
-      this._fire('readystatechange');
-      this._fire('error', { type: 'error', target: this });
-    }
+    tauriInvoke('http_request', {
+      method: this._method,
+      url: this._url,
+      headers: this._headers,
+      body: payload,
+      timeout: timeout
+    }).then(function (result) {
+      if (self._id !== id) return;
+      delete pending[id];
+      self._id = null;
+      self._handleResult(result);
+    }, function () {
+      if (self._id !== id) return;
+      delete pending[id];
+      self._id = null;
+      self._handleError();
+    });
   };
 
   NativeXMLHttpRequest.prototype.abort = function () {
     this._aborted = true;
-    var id = this._id;
-    if (id && pending[id]) {
-      delete pending[id];
-      if (bridge.abort) {
-        try { bridge.abort(id); } catch (e) {}
-      }
+    if (this._id && pending[this._id]) {
+      delete pending[this._id];
     }
     this._id = null;
     this.readyState = 0;
     this._fire('abort', { type: 'abort', target: this });
   };
 
-  NativeXMLHttpRequest.prototype._handleResult = function (jsonText) {
-    this._id = null;
-    var result;
-    try {
-      result = JSON.parse(jsonText);
-    } catch (e) {
-      this.readyState = 4;
-      this.status = 0;
-      this._fire('readystatechange');
-      this._fire('error', { type: 'error', target: this });
-      return;
-    }
-    if (result.error) {
-      this.readyState = 4;
-      this.status = 0;
-      this.statusText = '';
-      this._fire('readystatechange');
-      this._fire('error', { type: 'error', target: this });
+  NativeXMLHttpRequest.prototype._handleResult = function (result) {
+    if (!result || result.error) {
+      this._handleError();
       return;
     }
     this.status = result.status || 0;
@@ -255,18 +251,10 @@
   };
 
   NativeXMLHttpRequest.prototype._handleError = function () {
-    this._id = null;
     this.readyState = 4;
     this.status = 0;
     this._fire('readystatechange');
     this._fire('error', { type: 'error', target: this });
-  };
-
-  window.__nativeXhrCallback = function (id, jsonText) {
-    var xhr = pending[id];
-    if (!xhr) return;
-    delete pending[id];
-    xhr._handleResult(jsonText);
   };
 
   NativeXMLHttpRequest.UNSENT = 0;
