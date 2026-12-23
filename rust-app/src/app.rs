@@ -59,9 +59,7 @@ pub struct DeviceFormModal {
     pub editing_id: Option<String>,
     pub form: DeviceForm,
     pub active_field: Option<FormField>,
-    pub keyboard_open: bool,
-    pub shift: bool,
-    pub symbols: bool,
+    pub focus_seq: u64,
     pub error: String,
 }
 
@@ -71,9 +69,7 @@ impl DeviceFormModal {
             editing_id: None,
             form: DeviceForm::default(),
             active_field: None,
-            keyboard_open: false,
-            shift: false,
-            symbols: false,
+            focus_seq: 0,
             error: String::new(),
         }
     }
@@ -90,9 +86,7 @@ impl DeviceFormModal {
                 use_https: device.use_https,
             },
             active_field: None,
-            keyboard_open: false,
-            shift: false,
-            symbols: false,
+            focus_seq: 0,
             error: String::new(),
         }
     }
@@ -118,6 +112,7 @@ pub struct SafeArea {
     pub bottom: f32,
     pub left: f32,
     pub right: f32,
+    pub ime: f32,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -895,6 +890,44 @@ impl OpApp {
         }
     }
 
+    pub fn active_form_field(&self) -> Option<FormField> {
+        match &self.modal {
+            Modal::DeviceForm(m) => m.active_field,
+            _ => None,
+        }
+    }
+
+    pub fn form_field_value(&self, field: FormField) -> String {
+        let Modal::DeviceForm(modal) = &self.modal else {
+            return String::new();
+        };
+        match field {
+            FormField::Host => modal.form.host.clone(),
+            FormField::Username => modal.form.username.clone(),
+            FormField::Password => modal.form.password.clone(),
+            FormField::Port => modal.form.port.clone(),
+            FormField::Name => modal.form.name.clone(),
+        }
+    }
+
+    pub fn set_form_field_text(&mut self, field: FormField, raw: &str) {
+        let Modal::DeviceForm(ref mut modal) = self.modal else {
+            return;
+        };
+        if modal.active_field != Some(field) {
+            return;
+        }
+        let clean = sanitize_form_field(field, raw);
+        match field {
+            FormField::Host => modal.form.host = clean,
+            FormField::Username => modal.form.username = clean,
+            FormField::Password => modal.form.password = clean,
+            FormField::Port => modal.form.port = clean,
+            FormField::Name => modal.form.name = clean,
+        }
+        modal.error.clear();
+    }
+
     pub fn add_form_char(&mut self, ch: char) {
         let Modal::DeviceForm(ref mut modal) = self.modal else {
             return;
@@ -909,43 +942,10 @@ impl OpApp {
             FormField::Port => &mut modal.form.port,
             FormField::Name => &mut modal.form.name,
         };
-        match field {
-            FormField::Port => {
-                if !ch.is_ascii_digit() {
-                    return;
-                }
-                if target.len() < 5 {
-                    target.push(ch);
-                }
-            }
-            FormField::Host => {
-                if ch.is_ascii_alphanumeric()
-                    || matches!(ch, ':' | '.' | '%' | '-' | '[' | ']' | '_')
-                {
-                    if target.len() < 64 {
-                        target.push(ch);
-                    }
-                }
-            }
-            FormField::Username => {
-                if ch.is_ascii_alphanumeric() || "._-@".contains(ch) {
-                    if target.len() < 64 {
-                        target.push(ch);
-                    }
-                }
-            }
-            FormField::Password => {
-                if ch.is_ascii_graphic() && target.len() < 64 {
-                    target.push(ch);
-                }
-            }
-            FormField::Name => {
-                if !ch.is_control() && target.len() < 64 {
-                    target.push(ch);
-                }
-            }
+        if accept_form_char(field, target, ch) {
+            target.push(ch);
+            modal.error.clear();
         }
-        modal.error.clear();
     }
 
     pub fn pop_form_char(&mut self) {
@@ -971,15 +971,38 @@ impl OpApp {
             return;
         };
         modal.active_field = Some(field);
-        modal.keyboard_open = true;
+        modal.focus_seq = modal.focus_seq.wrapping_add(1);
     }
 
     pub fn close_keyboard(&mut self) {
         if let Modal::DeviceForm(ref mut modal) = self.modal {
             modal.active_field = None;
-            modal.keyboard_open = false;
         }
     }
+}
+
+pub fn accept_form_char(field: FormField, current: &str, ch: char) -> bool {
+    let len = current.chars().count();
+    match field {
+        FormField::Port => ch.is_ascii_digit() && len < 5,
+        FormField::Host => {
+            (ch.is_ascii_alphanumeric() || matches!(ch, ':' | '.' | '%' | '-' | '[' | ']' | '_'))
+                && len < 64
+        }
+        FormField::Username => (ch.is_ascii_alphanumeric() || "._-@".contains(ch)) && len < 64,
+        FormField::Password => ch.is_ascii_graphic() && len < 64,
+        FormField::Name => !ch.is_control() && len < 64,
+    }
+}
+
+pub fn sanitize_form_field(field: FormField, raw: &str) -> String {
+    let mut out = String::new();
+    for ch in raw.chars() {
+        if accept_form_char(field, &out, ch) {
+            out.push(ch);
+        }
+    }
+    out
 }
 
 pub fn raw_rows_to_rates(rows: &[[f64; 4]]) -> Vec<[f64; 2]> {

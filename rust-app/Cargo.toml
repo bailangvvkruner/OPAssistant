@@ -26,6 +26,7 @@ jni = "0.22"
 [package.metadata.android]
 use_aapt2 = true
 resources = "android/res"
+java_sources = "android/java"
 apk_name = "OPAssistant"
 package = "com.bailangvvkruner.opassistant"
 
@@ -34,7 +35,7 @@ min_sdk_version = 24
 target_sdk_version = 34
 
 [package.metadata.android.application]
-has_code = false
+has_code = true
 label = "OPAssistant"
 theme = "@style/AppTheme"
 icon = "@mipmap/ic_launcher"
@@ -55,6 +56,7 @@ label = "OPAssistant"
 orientation = "portrait"
 exported = true
 config_changes = "orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"
+window_soft_input_mode = "adjustNothing"
 
 [[package.metadata.android.application.activity.intent_filter]]
 actions = ["android.intent.action.MAIN"]

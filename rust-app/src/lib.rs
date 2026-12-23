@@ -1,5 +1,6 @@
 #![cfg(target_os = "android")]
 
+mod android_ime;
 mod android_insets;
 mod api;
 mod app;
@@ -14,13 +15,14 @@ use std::time::{Duration, Instant};
 struct NativeApp {
     app: OpApp,
     android: android_activity::AndroidApp,
+    ime: android_ime::AndroidIme,
     last_inset_check: Instant,
     last_insets_px: android_insets::InsetsPx,
 }
 
 impl NativeApp {
     fn refresh_insets(&mut self, ctx: &egui::Context) {
-        if self.last_inset_check.elapsed() < Duration::from_millis(500) {
+        if self.last_inset_check.elapsed() < Duration::from_millis(180) {
             return;
         }
         self.last_inset_check = Instant::now();
@@ -35,13 +37,15 @@ impl NativeApp {
             top: px.top as f32 / ppp,
             right: px.right as f32 / ppp,
             bottom: px.bottom as f32 / ppp,
+            ime: px.ime as f32 / ppp,
         };
         log::info!(
-            "Android insets px={:?} ppp={:.3} -> points top={:.1} bottom={:.1} left={:.1} right={:.1}",
+            "Android insets px={:?} ppp={:.3} -> points top={:.1} bottom={:.1} ime={:.1} left={:.1} right={:.1}",
             px,
             ppp,
             safe.top,
             safe.bottom,
+            safe.ime,
             safe.left,
             safe.right
         );
@@ -57,6 +61,7 @@ impl eframe::App for NativeApp {
         let ctx = ui.ctx().clone();
         self.refresh_insets(&ctx);
         self.app.ui(ui);
+        self.ime.sync(&mut self.app, &ctx, self.last_insets_px.ime);
     }
 }
 
@@ -81,13 +86,15 @@ fn android_main(app: android_activity::AndroidApp) {
             install_system_fonts(&cc.egui_ctx);
             Ok(Box::new(NativeApp {
                 app: OpApp::new(data_dir),
-                android: app_handle,
+                android: app_handle.clone(),
+                ime: android_ime::AndroidIme::new(app_handle),
                 last_inset_check: Instant::now() - Duration::from_secs(1),
                 last_insets_px: android_insets::InsetsPx {
                     left: -1,
                     top: -1,
                     right: -1,
                     bottom: -1,
+                    ime: -1,
                 },
             }))
         }),

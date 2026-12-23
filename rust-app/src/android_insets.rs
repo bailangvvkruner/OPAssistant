@@ -7,6 +7,8 @@ pub struct InsetsPx {
     pub top: i32,
     pub right: i32,
     pub bottom: i32,
+    /// Height of the on-screen keyboard (IME) in physical pixels.
+    pub ime: i32,
 }
 
 /// Query the Android window insets (status bar + navigation bar + display
@@ -99,6 +101,22 @@ pub fn query_insets(app: &AndroidApp) -> InsetsPx {
                     .get_field(&insets, jni_str!("bottom"), jni_sig!("I"))?
                     .i()?;
             }
+            let ime_type = env
+                .call_static_method(&type_class, jni_str!("ime"), jni_sig!("()I"), &[])?
+                .i()?;
+            let ime_insets = env
+                .call_method(
+                    &root,
+                    jni_str!("getInsets"),
+                    jni_sig!("(I)Landroid/graphics/Insets;"),
+                    &[JValue::Int(ime_type)],
+                )?
+                .l()?;
+            if !ime_insets.as_raw().is_null() {
+                out.ime = env
+                    .get_field(&ime_insets, jni_str!("bottom"), jni_sig!("I"))?
+                    .i()?;
+            }
         } else {
             out.left = env
                 .call_method(
@@ -179,6 +197,17 @@ pub fn query_insets(app: &AndroidApp) -> InsetsPx {
                     out.right = out.right.max(gr);
                     out.bottom = out.bottom.max(gb);
                 }
+            }
+            if sdk >= 28 {
+                let stable_bottom = env
+                    .call_method(
+                        &root,
+                        jni_str!("getStableInsetBottom"),
+                        jni_sig!("()I"),
+                        &[],
+                    )?
+                    .i()?;
+                out.ime = (out.bottom - stable_bottom).max(0);
             }
         }
         Ok(out)

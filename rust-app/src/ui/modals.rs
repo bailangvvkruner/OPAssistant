@@ -1,80 +1,40 @@
 use super::*;
 use egui::{Event, Key};
 
-pub const KB_HEIGHT: f32 = 224.0;
-
-enum KbOp {
-    Char(char),
-    Backspace,
-    Enter,
-    Escape,
-}
-
-#[derive(Clone, Copy, Debug)]
-enum KeyAct {
-    Char(char),
-    Shift,
-    Backspace,
-    Symbols,
-    Letters,
-    Space,
-    Done,
-    Hide,
-}
-
-#[derive(Clone, Debug)]
-struct KeyDef {
-    units: f32,
-    act: KeyAct,
-    special: bool,
-    active: bool,
-}
-
-fn field_label(field: FormField) -> &'static str {
-    match field {
-        FormField::Host => "Host Address",
-        FormField::Username => "Username",
-        FormField::Password => "Password",
-        FormField::Port => "Port",
-        FormField::Name => "Remark",
-    }
-}
-
 impl OpApp {
     pub(crate) fn handle_keyboard_events(&mut self, ctx: &Context) {
-        let (active, kb_open) = match &self.modal {
-            Modal::DeviceForm(m) => (m.active_field.is_some(), m.keyboard_open),
-            Modal::None => return,
-            _ => {
-                let mut esc = false;
-                let events = ctx.input(|i| i.events.clone());
-                for ev in &events {
-                    if let Event::Key {
-                        key: Key::Escape,
-                        pressed: true,
-                        ..
-                    } = ev
-                    {
-                        esc = true;
-                    }
-                }
-                if esc {
-                    self.modal = Modal::None;
-                }
+        // Hardware / emulator keyboard events still reach egui directly. The
+        // Android on-screen keyboard is handled by the native IME bridge.
+        let active = matches!(&self.modal, Modal::DeviceForm(m) if m.active_field.is_some());
+        let is_form = matches!(self.modal, Modal::DeviceForm(_));
+        if !active && !is_form {
+            if matches!(self.modal, Modal::None) {
                 return;
             }
-        };
-        if !active && !kb_open {
+            let esc = ctx.input(|i| {
+                i.events.iter().any(|ev| {
+                    matches!(
+                        ev,
+                        Event::Key {
+                            key: Key::Escape,
+                            pressed: true,
+                            ..
+                        }
+                    )
+                })
+            });
+            if esc {
+                self.modal = Modal::None;
+            }
             return;
         }
         let events = ctx.input(|i| i.events.clone());
-        let mut ops: Vec<KbOp> = Vec::new();
         for ev in &events {
             match ev {
                 Event::Text(text) if active => {
                     for ch in text.chars() {
                         if !ch.is_control() {
-                            ops.push(KbOp::Char(ch));
+                            self.add_form_char(ch);
                         }
                     }
                 }
@@ -83,32 +43,18 @@ impl OpApp {
                     pressed: true,
                     ..
                 } => match key {
-                    Key::Backspace => ops.push(KbOp::Backspace),
-                    Key::Enter => ops.push(KbOp::Enter),
-                    Key::Escape => ops.push(KbOp::Escape),
+                    Key::Backspace if active => self.pop_form_char(),
+                    Key::Enter if active => self.submit_device_form(),
+                    Key::Escape => {
+                        if active {
+                            self.close_keyboard();
+                        } else {
+                            self.modal = Modal::None;
+                        }
+                    }
                     _ => {}
                 },
                 _ => {}
-            }
-        }
-        for op in ops {
-            match op {
-                KbOp::Char(c) => self.add_form_char(c),
-                KbOp::Backspace => self.pop_form_char(),
-                KbOp::Enter => {
-                    if kb_open {
-                        self.close_keyboard();
-                    } else {
-                        self.submit_device_form();
-                    }
-                }
-                KbOp::Escape => {
-                    if kb_open {
-                        self.close_keyboard();
-                    } else {
-                        self.modal = Modal::None;
-                    }
-                }
             }
         }
     }
@@ -218,8 +164,8 @@ impl OpApp {
         let screen = ctx.viewport_rect();
         let safe = self.safe;
         let allow_mask_close = !matches!(modal, Modal::DeviceForm(_));
-        let kb_open = matches!(&modal, Modal::DeviceForm(f) if f.keyboard_open);
-        let kb_height = if kb_open { KB_HEIGHT } else { 0.0 };
+        let kb_open =
+            matches!(&modal, Modal::DeviceForm(f) if f.active_field.is_some()) && safe.ime > 1.0;
 
         if allow_mask_close {
             let backdrop = egui::Area::new(Id::new("modal_backdrop"))
@@ -250,12 +196,12 @@ impl OpApp {
 
         let top_offset = 24.0;
         let bottom_gap = 24.0;
-        let avail_h = (screen.height()
-            - safe.top
-            - safe.bottom
-            - top_offset
-            - bottom_gap
-            - kb_height)
+        let bottom_reserved = if kb_open {
+            safe.bottom.max(safe.ime)
+        } else {
+            safe.bottom
+        };
+        let avail_h = (screen.height() - safe.top - bottom_reserved - top_offset - bottom_gap)
             .max(160.0);
         let width = (screen.width() - safe.left - safe.right - 24.0)
             .min(420.0)
@@ -318,11 +264,6 @@ impl OpApp {
             }
         }
 
-        if matches!(&modal, Modal::DeviceForm(f) if f.keyboard_open)
-            && matches!(self.modal, Modal::DeviceForm(_))
-        {
-            self.draw_keypad(ctx, &modal, screen);
-        }
     }
 
     fn modal_device_form(&mut self, ui: &mut Ui, form: &crate::app::DeviceFormModal) {
@@ -702,291 +643,6 @@ impl OpApp {
                 self.do_factory_reset(ctx);
             }
         });
-    }
-
-    fn draw_keypad(&mut self, ctx: &Context, modal: &Modal, screen: Rect) {
-        let Modal::DeviceForm(form) = modal else {
-            return;
-        };
-        let active_label = form
-            .active_field
-            .map(field_label)
-            .unwrap_or("Input");
-        let shift = form.shift;
-        let symbols = form.symbols;
-
-        let mut rows: Vec<Vec<KeyDef>> = Vec::new();
-        if symbols {
-            let mk = |c: char| KeyDef {
-                units: 1.0,
-                act: KeyAct::Char(c),
-                special: false,
-                active: false,
-            };
-            rows.push("1234567890".chars().map(mk).collect());
-            rows.push(
-                ['@', '#', '$', '%', '&', '*', '-', '_', '+', '=']
-                    .into_iter()
-                    .map(mk)
-                    .collect(),
-            );
-            rows.push(
-                ['(', ')', '[', ']', ':', ';', '"', '\'', ',', '/']
-                    .into_iter()
-                    .map(mk)
-                    .collect(),
-            );
-            rows.push(vec![
-                KeyDef {
-                    units: 1.3,
-                    act: KeyAct::Letters,
-                    special: true,
-                    active: false,
-                },
-                mk('.'),
-                KeyDef {
-                    units: 3.2,
-                    act: KeyAct::Space,
-                    special: false,
-                    active: false,
-                },
-                mk('-'),
-                KeyDef {
-                    units: 1.5,
-                    act: KeyAct::Backspace,
-                    special: true,
-                    active: false,
-                },
-                KeyDef {
-                    units: 2.0,
-                    act: KeyAct::Done,
-                    special: true,
-                    active: false,
-                },
-            ]);
-        } else {
-            let mk = |c: char| KeyDef {
-                units: 1.0,
-                act: KeyAct::Char(c),
-                special: false,
-                active: false,
-            };
-            rows.push("qwertyuiop".chars().map(mk).collect());
-            rows.push("asdfghjkl".chars().map(mk).collect());
-            let mut row3 = vec![KeyDef {
-                units: 1.3,
-                act: KeyAct::Shift,
-                special: true,
-                active: shift,
-            }];
-            row3.extend("zxcvbnm".chars().map(mk));
-            row3.push(KeyDef {
-                units: 1.5,
-                act: KeyAct::Backspace,
-                special: true,
-                active: false,
-            });
-            rows.push(row3);
-            rows.push(vec![
-                KeyDef {
-                    units: 1.5,
-                    act: KeyAct::Symbols,
-                    special: true,
-                    active: false,
-                },
-                mk(','),
-                KeyDef {
-                    units: 5.0,
-                    act: KeyAct::Space,
-                    special: false,
-                    active: false,
-                },
-                mk('.'),
-                KeyDef {
-                    units: 1.5,
-                    act: KeyAct::Done,
-                    special: true,
-                    active: false,
-                },
-            ]);
-        }
-
-        let safe = self.safe;
-        let top = screen.bottom() - safe.bottom - KB_HEIGHT;
-        let total_h = KB_HEIGHT + safe.bottom;
-        let screen_w = screen.width();
-        let usable_left = screen.left() + safe.left;
-        let usable_w = (screen.width() - safe.left - safe.right).max(100.0);
-        let gap = 4.0;
-        let margin = 4.0;
-        let key_h = 40.0;
-        let unit = ((usable_w - margin * 2.0 - gap * 9.0) / 10.0).max(20.0);
-
-        egui::Area::new(Id::new("keypad_layer"))
-            .order(Order::Tooltip)
-            .fixed_pos(Pos2::new(screen.left(), top))
-            .show(ctx, |ui| {
-                let (rect, _) =
-                    ui.allocate_exact_size(egui::vec2(screen_w, total_h), Sense::hover());
-                let p = ui.painter_at(rect);
-                p.rect_filled(rect, 0, CODE_BG);
-                p.line_segment(
-                    [
-                        Pos2::new(rect.left(), rect.top()),
-                        Pos2::new(rect.right(), rect.top()),
-                    ],
-                    Stroke::new(1.0, Color32::from_rgb(0xC5, 0xCE, 0xDD)),
-                );
-
-                // Toolbar
-                let bar_y = rect.top() + 6.0;
-                p.text(
-                    Pos2::new(usable_left + 14.0, bar_y + 15.0),
-                    Align2::LEFT_CENTER,
-                    active_label,
-                    FontId::proportional(12.0),
-                    MUTED,
-                );
-                let hide_rect = Rect::from_center_size(
-                    Pos2::new(usable_left + usable_w - 34.0, bar_y + 15.0),
-                    egui::vec2(56.0, 26.0),
-                );
-                let hide_resp = ui.interact(hide_rect, Id::new("kb_hide"), Sense::click());
-                p.text(
-                    hide_rect.center(),
-                    Align2::CENTER_CENTER,
-                    "Hide",
-                    FontId::proportional(12.0),
-                    PRIMARY,
-                );
-                if hide_resp.clicked() {
-                    self.close_keyboard();
-                }
-
-                let rows_start = rect.top() + 40.0;
-                for (r_idx, row) in rows.iter().enumerate() {
-                    let units: f32 = row.iter().map(|k| k.units).sum();
-                    let n = row.len();
-                    let row_w = units * unit + (n.saturating_sub(1)) as f32 * gap;
-                    let mut x = usable_left + (usable_w - row_w) / 2.0;
-                    let y = rows_start + r_idx as f32 * (key_h + gap);
-                    for (k_idx, key) in row.iter().enumerate() {
-                        let kw = key.units * unit;
-                        let key_rect = Rect::from_min_size(
-                            Pos2::new(x, y),
-                            egui::vec2(kw - if n > 1 { 0.0 } else { 0.0 }, key_h),
-                        );
-                        // Space key could be very wide; use exact units with gap handled by advance.
-                        let key_rect = Rect::from_min_size(
-                            Pos2::new(x, y),
-                            egui::vec2((key.units * unit).max(20.0), key_h),
-                        );
-                        let resp = ui.interact(
-                            key_rect,
-                            Id::new(("kb_key", r_idx, k_idx)),
-                            Sense::click(),
-                        );
-                        let fill = if key.special && key.active {
-                            PRIMARY_SOFT
-                        } else if resp.is_pointer_button_down_on() {
-                            Color32::from_rgb(0xDC, 0xE7, 0xFB)
-                        } else if key.special {
-                            Color32::from_rgb(0xD7, 0xDF, 0xEA)
-                        } else {
-                            WHITE
-                        };
-                        p.rect(
-                            key_rect,
-                            7,
-                            fill,
-                            Stroke::new(1.0, Color32::from_rgb(0xC9, 0xD2, 0xE0)),
-                            StrokeKind::Inside,
-                        );
-                        let label = match key.act {
-                            KeyAct::Char(c) => {
-                                if shift && !symbols && c.is_ascii_lowercase() {
-                                    c.to_ascii_uppercase().to_string()
-                                } else {
-                                    c.to_string()
-                                }
-                            }
-                            KeyAct::Shift => (if shift { "SHIFT" } else { "Shift" }).to_string(),
-                            KeyAct::Backspace => "DEL".to_string(),
-                            KeyAct::Symbols => "?123".to_string(),
-                            KeyAct::Letters => "ABC".to_string(),
-                            KeyAct::Space => "space".to_string(),
-                            KeyAct::Done => "Done".to_string(),
-                            KeyAct::Hide => "Hide".to_string(),
-                        };
-                        let font_size = match key.act {
-                            KeyAct::Char(_) => 19.0,
-                            KeyAct::Shift => 11.0,
-                            KeyAct::Space => 11.0,
-                            _ => 12.5,
-                        };
-                        let text_color = if key.active && key.special {
-                            PRIMARY
-                        } else if key.act.is_space() {
-                            MUTED
-                        } else {
-                            TEXT
-                        };
-                        p.text(
-                            key_rect.center(),
-                            Align2::CENTER_CENTER,
-                            label,
-                            FontId::proportional(font_size),
-                            text_color,
-                        );
-                        if resp.clicked() {
-                            match key.act {
-                                KeyAct::Char(c) => {
-                                    let ch = if shift && !symbols && c.is_ascii_lowercase() {
-                                        c.to_ascii_uppercase()
-                                    } else {
-                                        c
-                                    };
-                                    self.add_form_char(ch);
-                                    if shift && !symbols {
-                                        if let Modal::DeviceForm(ref mut dm) = self.modal {
-                                            dm.shift = false;
-                                        }
-                                    }
-                                }
-                                KeyAct::Shift => {
-                                    if let Modal::DeviceForm(ref mut dm) = self.modal {
-                                        dm.shift = !dm.shift;
-                                    }
-                                }
-                                KeyAct::Backspace => self.pop_form_char(),
-                                KeyAct::Symbols => {
-                                    if let Modal::DeviceForm(ref mut dm) = self.modal {
-                                        dm.symbols = true;
-                                        dm.shift = false;
-                                    }
-                                }
-                                KeyAct::Letters => {
-                                    if let Modal::DeviceForm(ref mut dm) = self.modal {
-                                        dm.symbols = false;
-                                    }
-                                }
-                                KeyAct::Space => self.add_form_char(' '),
-                                KeyAct::Done | KeyAct::Hide => self.close_keyboard(),
-                            }
-                        }
-                        x += kw + gap;
-                    }
-                }
-            });
-    }
-}
-
-trait KeyActExt {
-    fn is_space(&self) -> bool;
-}
-impl KeyActExt for KeyAct {
-    fn is_space(&self) -> bool {
-        matches!(self, KeyAct::Space)
     }
 }
 
