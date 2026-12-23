@@ -49,6 +49,10 @@ Vue.config.productionTip = false
 App.mpType = 'app'
 import tabBar from "components/tabBar.vue"
 Vue.component('tabBar',tabBar)
+import uniPopup from './components/uni-popup/uni-popup.vue'
+import uniIcons from './components/uni-icons/uni-icons.vue'
+Vue.component('uni-popup', uniPopup)
+Vue.component('uni-icons', uniIcons)
 
 try {
   function isPromise(obj) {

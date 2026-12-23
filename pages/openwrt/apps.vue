@@ -221,6 +221,7 @@ export default {
 	color: #1f2937;
 	font-weight: 500;
 	line-height: 1.3;
-	word-break: break-all;
+	word-break: normal;
+	overflow-wrap: break-word;
 }
 </style>

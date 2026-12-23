@@ -8,3 +8,5 @@ uni_modules/lime-echart/
 /ios/
 src-tauri/gen/
 src-tauri/target/
+
+e2e-artifacts/

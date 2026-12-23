@@ -50,6 +50,48 @@ jobs:
           path: dist/build/h5
           if-no-files-found: error
 
+  e2e:
+    name: E2E visual tests (H5)
+    needs: build-h5
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18.20.4'
+
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps --no-audit --no-fund
+
+      - name: Download H5 artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: opassistant-h5
+          path: dist/build/h5
+
+      - name: Prepare WebView assets
+        run: node scripts/prepare-web-assets.js
+
+      - name: Install Chromium fallback (only when Chrome is absent)
+        run: |
+          if [ ! -x /opt/google/chrome/chrome ] && ! command -v google-chrome >/dev/null 2>&1 && ! command -v google-chrome-stable >/dev/null 2>&1; then
+            npx playwright-core install chromium
+          fi
+
+      - name: Run E2E tests
+        run: npm run e2e
+
+      - name: Upload E2E screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: opassistant-e2e-screenshots
+          path: e2e-artifacts
+          if-no-files-found: warn
+
   build-android:
     name: Build Android APK (Rust + Tauri)
     needs: build-h5
@@ -219,6 +261,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs:
       - build-h5
+      - e2e
       - build-android
     runs-on: ubuntu-latest
     permissions:

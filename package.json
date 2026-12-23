@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "build:h5": "UNI_INPUT_DIR=. UNI_PLATFORM=h5 NODE_ENV=production NODE_OPTIONS=--openssl-legacy-provider vue-cli-service uni-build",
+    "e2e": "node e2e/run-e2e.mjs",
     "tauri": "tauri"
   },
   "dependencies": {
@@ -35,6 +36,7 @@
     "@vue/cli-service": "~4.5.19",
     "adm-zip": "^0.6.1",
     "autoprefixer": "^9.8.8",
+    "playwright-core": "^1.56.1",
     "postcss-comment": "^2.0.0",
     "postcss-import": "12.0.1",
     "sass": "1.69.5",

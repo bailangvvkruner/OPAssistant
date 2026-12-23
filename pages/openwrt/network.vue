@@ -414,16 +414,31 @@
 		  success: (res) => {
 			if (res.data && res.data.result && res.data.result[1] && res.data.result[1].device) {
 			  const list = res.data.result[1].device.map(d => {
+				// Merge with luci-rpc getNetworkDevices data so device groups keep
+				// devtype/link/stats fields instead of overwriting them with a
+				// stripped-down network.device.status record.
+				const base = this.rawDevices[d.name] || {}
 				return {
+				  ...base,
 				  name: d.name,
 				  up: d.up,
+				  mac: base.mac || d.macaddr || '-',
 				  macaddr: d.macaddr,
+				  devtype: base.devtype || d.devtype || 'other',
 				  speed: d.speed,
 				  mtu: d.mtu,
-				  rx_bytes: d.rx_bytes,
-				  rx_packets: d.rx_packets,
-				  tx_bytes: d.tx_bytes,
-				  tx_packets: d.tx_packets
+				  link: {
+				    ...(base.link || {}),
+				    carrier: d.up === true,
+				    speed: d.speed !== undefined ? d.speed : (base.link && base.link.speed)
+				  },
+				  stats: {
+				    ...(base.stats || {}),
+				    rx_bytes: d.rx_bytes !== undefined ? d.rx_bytes : (base.stats && base.stats.rx_bytes) || 0,
+				    rx_packets: d.rx_packets !== undefined ? d.rx_packets : (base.stats && base.stats.rx_packets) || 0,
+				    tx_bytes: d.tx_bytes !== undefined ? d.tx_bytes : (base.stats && base.stats.tx_bytes) || 0,
+				    tx_packets: d.tx_packets !== undefined ? d.tx_packets : (base.stats && base.stats.tx_packets) || 0
+				  }
 				}
 			  })
 			  this.deviceGroups = this.generateDeviceGroups(list)

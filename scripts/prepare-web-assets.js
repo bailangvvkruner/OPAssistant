@@ -14,6 +14,9 @@ fs.copyFileSync(path.join(root, 'scripts', 'native-bridge.js'), path.join(dist, 
 
 const indexPath = path.join(dist, 'index.html')
 let html = fs.readFileSync(indexPath, 'utf8')
+if (!html.includes('/static/index.css')) {
+  html = html.replace(/<head[^>]*>/i, (match) => match + '<link rel="stylesheet" href="/static/index.css">')
+}
 if (!html.includes('/native-bridge.js')) {
   if (/<head[^>]*>/i.test(html)) {
     html = html.replace(/<head[^>]*>/i, (match) => match + '<script src="/native-bridge.js"></script>')
